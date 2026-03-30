@@ -122,6 +122,12 @@ public class ExtendedEmailPublisher extends Notifier {
     public static final String PROJECT_DEFAULT_BODY_TEXT = "$PROJECT_DEFAULT_CONTENT";
 
     /**
+     * The token used as the default project recipient list. When this token is present,
+     * the global default recipient list from the descriptor is used.
+     */
+    public static final String DEFAULT_RECIPIENTS_TEXT = "$DEFAULT_RECIPIENTS";
+
+    /**
      * A comma-separated list of email recipient that will be used for every
      * theTrigger.
      */
@@ -1072,15 +1078,31 @@ public class ExtendedEmailPublisher extends Notifier {
                 provider.addRecipients(context, env, to, cc, bcc);
             }
 
-            descriptor.debug(context.getListener().getLogger(), "Adding recipients from trigger recipient list");
-            EmailRecipientUtils.addAddressesFromRecipientList(
-                    to,
-                    cc,
-                    bcc,
-                    EmailRecipientUtils.getRecipientList(
-                            context, context.getTrigger().getEmail().getRecipientList()),
-                    env,
-                    context.getListener());
+            // JENKINS-71828: If the project-level recipientList has been explicitly customized
+            // (i.e., it is NOT blank and is NOT simply the $DEFAULT_RECIPIENTS token),
+            // then skip adding the trigger-level recipientList. The project's recipientList
+            // is already handled by the ListRecipientProvider above, and adding the trigger's
+            // list on top would bypass the project-level override.
+            String projectRecipientList = StringUtils.trimToEmpty(context.getPublisher().recipientList);
+            boolean projectListIsCustomized = StringUtils.isNotBlank(projectRecipientList)
+                    && !projectRecipientList.equals(DEFAULT_RECIPIENTS_TEXT);
+            if (!projectListIsCustomized) {
+                descriptor.debug(
+                        context.getListener().getLogger(),
+                        "Adding recipients from trigger recipient list (project list not customized)");
+                EmailRecipientUtils.addAddressesFromRecipientList(
+                        to,
+                        cc,
+                        bcc,
+                        EmailRecipientUtils.getRecipientList(
+                                context, context.getTrigger().getEmail().getRecipientList()),
+                        env,
+                        context.getListener());
+            } else {
+                descriptor.debug(
+                        context.getListener().getLogger(),
+                        "Skipping trigger recipient list - project recipient list has been customized");
+            }
         }
 
         // remove the excluded recipients

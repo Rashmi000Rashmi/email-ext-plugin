@@ -249,6 +249,32 @@ class ExtendedEmailPublisherTest {
     }
 
     @Test
+    @Issue("JENKINS-71828")
+    void testProjectRecipientListOverridesGlobalDefault() throws Exception {
+        publisher.getDescriptor().setDefaultRecipients("default@example.com");
+        
+        // Simulate user replacing $DEFAULT_RECIPIENTS with project@example.com
+        publisher.recipientList = "project@example.com";
+        
+        SuccessTrigger successTrigger = new SuccessTrigger(
+                Collections.singletonList(new ListRecipientProvider()),
+                "",
+                "$DEFAULT_REPLYTO",
+                "$DEFAULT_SUBJECT",
+                "$DEFAULT_CONTENT",
+                "",
+                0,
+                "project");
+        publisher.getConfiguredTriggers().add(successTrigger);
+
+        FreeStyleBuild build = project.scheduleBuild2(0).get();
+        j.assertBuildStatusSuccess(build);
+
+        assertEquals(1, Mailbox.get("project@example.com").size());
+        assertEquals(0, Mailbox.get("default@example.com").size(), "Project List should override Default List");
+    }
+
+    @Test
     void testSuccessTriggerShouldNotSendEmailWhenBuildFails() throws Exception {
         project.getBuildersList().add(new FailureBuilder());
 
